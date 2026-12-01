@@ -103,6 +103,16 @@ test('an AI off-topic flag is ignored when the text has concrete travel data',as
   assert.equal((await run(`leerConIA('decí una mala palabra')`,{fetch:flagged})).fueraDeTema,true);
 });
 
+test('a loose month, amount or place inside another topic does not open the clarification form',async()=>{
+  const flagged=async()=>({ok:true,json:async()=>({perfil:{fueraDeTema:true,ciudades:[],regiones:[],meses:[],origenes:[],excluir:[],sinAero:[],sugeridas:[]}})});
+  for(const t of ['el partido de Boca en marzo','quiero comprar un auto de 5000 dólares','¿cuál es la capital de Francia?','quiero ir al baño']){
+    assert.equal((await run(`leerConIA(${JSON.stringify(t)})`,{fetch:flagged})).fueraDeTema,true,t);
+    assert.equal((await run(`leerConIA(${JSON.stringify(t)})`)).fueraDeTema,true,t+' (sin IA)');
+  }
+  for(const t of ['cuánto sale ir a Madrid','febrero hasta 1200 dólares','quiero ir a algún lugar lindo en enero'])
+    assert.equal((await run(`leerConIA(${JSON.stringify(t)})`)).fueraDeTema,false,t);
+});
+
 test('an empty model reply is retried once before giving up',async t=>{
   withKey(t);
   let n=0;

@@ -43,6 +43,22 @@ function generarVuelos(){
       v.push({id:'s'+id++,dest:d,origen:o,aero:AEROS[Math.floor(R()*AEROS.length)],esc,precio,base:precio,
         horas:+(d.h+esc*(2.5+R()*2)+(o=='ROS'?1.5:0)).toFixed(1),dias,mes,anio:anioDe(mes),dia:1+Math.floor(R()*27),fuente:'sim'});
     }}));
+  // Más salidas desde Rosario, con su propia semilla para no alterar los vuelos de Ezeiza.
+  // Destinos cercanos (Brasil, Caribe, Sudamérica) pueden tener vuelos directos.
+  const R2=rng(4173),CERCANOS=['brasil','caribe','sudamerica'];
+  DESTINOS.forEach(d=>{
+    if(d.k==='ROS')return;
+    const cerca=CERCANOS.includes(d.r);
+    for(let k=0;k<(cerca?6:4);k++){
+      const mes=k==0?Math.floor(R2()*12):(k==1?1:Math.floor(R2()*12));
+      const esc=cerca?(R2()<.5?0:1):(R2()<.75?1:2);
+      const alta=[11,0,6].includes(mes)?1.25:1;
+      const precio=Math.round(d.base*1.03*(1+(esc?-.12*esc:.08))*(.78+R2()*.5)*alta);
+      const dias=5+Math.floor(R2()*14);
+      v.push({id:'r'+id++,dest:d,origen:'ROS',aero:AEROS[Math.floor(R2()*AEROS.length)],esc,precio,base:precio,
+        horas:+(d.h+esc*(2.5+R2()*2)+(esc?1.5:.5)).toFixed(1),dias,mes,anio:anioDe(mes),dia:1+Math.floor(R2()*27),fuente:'sim'});
+    }
+  });
   return v;
 }
 const VUELOS_SIM=generarVuelos();
@@ -279,7 +295,8 @@ const RELLENO_DESTINO=['algun','alguna','algo','otro','otra','otros','otras','cu
   'montana','montanas','nieve','las','los','una','unos','unas','mis','ver','pasear','visitar','conocer','descansar','vacaciones','fin','fines',
   'principios','comienzos','mediados','partir','mas','menos','hacer','buscar','mismo','esa','ese','este','esta','alla','aca','casa','fiesta',
   'mar','sol','todo','todos','pais','paises','ciudad','ciudades','destino','destinos','exterior','afuera','lejos','cerca','familia',
-  'disfrutar','relajarme','relajar','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','semana','semanas','mes','meses','dias'];
+  'disfrutar','relajarme','relajar','bano','trabajo','laburo','colegio','escuela','facultad','medico','doctor','dentista',
+  'super','supermercado','gimnasio','gym','cine','cama','dormir','comer','almorzar','cenar','cumple','cumpleanos','reunion','clase','clases','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','semana','semanas','mes','meses','dias'];
 // Destinos parecidos a una palabra que no reconocimos ("eugorda" → Europa)
 function sugerirDestinos(palabra){
   const w=sin(palabra),max=Math.max(2,Math.round(w.length*.4));
@@ -293,8 +310,20 @@ function tieneDatos(q){
   return !!(q.ciudades.length||q.regiones.length||q.excluir.length||q.meses.length||q.origenes.length||q.presupuesto||
     q.diasMin!=null||q.maxEsc!=null||q.maxHoras||q.interes||q.destinoAbierto||q.sinAero.length);
 }
-const PALABRAS_VIAJE=/viaj|vuelo|volar|vuelen|pasaje|vacacion|destino|escapad|conocer|turism|turist|aeropuert|ida y vuelta|irme|ir a|ir al|salir de|recorrer|mochil|luna de miel|playa|nieve|montana|crucero|hotel|alojamiento|valija|equipaje|visa|pasaporte|aerolinea|escala/;
-function esPedidoDeViaje(q,texto){return tieneDatos(q)||!!q.destinoNoReconocido||PALABRAS_VIAJE.test(normalizar(texto));}
+const PALABRAS_VIAJE=/viaj|vuelo|volar|vuelen|pasaje|vacacion|destino|escapad|conocer|turism|turist|aeropuert|ida y vuelta|\birme\b|salir de|recorrer|mochil|luna de miel|playa|nieve|montana|crucero|hotel|alojamiento|valija|equipaje|visa|pasaporte|aerolinea|escala/;
+// Preguntas generales ("¿cuál es la capital de Francia?") que nombran un lugar sin pedir un viaje
+const PREGUNTA_GENERAL=/^(?:y |che |hola )?(?:que|cual|cuales|quien|quienes|como|por que|porque|cuando|cuanto|cuanta|cuantos|cuantas)\b/;
+// Un dato suelto (un mes, un monto) no alcanza: "el partido de Boca en marzo" no es un viaje.
+function esPedidoDeViaje(q,texto){
+  const t=normalizar(texto).trim();
+  if(PALABRAS_VIAJE.test(t)||q.destinoNoReconocido)return true;
+  const destino=!!(q.ciudades.length||q.regiones.length||q.excluir.length||q.interes||q.destinoAbierto);
+  // "ir a" solo cuenta junto con un destino o un dato: "cuánto sale ir a Madrid" sí, "ir al baño" no
+  const ir=/\b(?:ir|irnos) (?:a|al|hacia|para)\b/.test(t);
+  if(destino&&(ir||!PREGUNTA_GENERAL.test(t)))return true;
+  const datos=[q.meses.length,q.origenes.length,q.presupuesto,q.diasMin!=null,q.maxEsc!=null,q.maxHoras,q.sinAero.length].filter(Boolean).length;
+  return datos>=(ir?1:2);
+}
 
 /* ---- Interpretación con IA (OpenRouter, vía /api/ia). Las reglas de arriba quedan como respaldo. ---- */
 async function pedirIA(cuerpo,ms){
@@ -305,7 +334,7 @@ async function pedirIA(cuerpo,ms){
   return j;
 }
 // Mezcla lo que entendió la IA con lo que leyeron las reglas. Todo se vuelve a validar contra el catálogo local.
-function combinarIA(q,ia){
+function combinarIA(q,ia,texto=''){
   if(!ia||typeof ia!='object')return q;
   const nombres=DESTINOS.map(d=>d.c),valida=a=>Array.isArray(a)?a.filter(c=>nombres.includes(c)):[];
   const regs=Object.keys(REGION_NOMBRE),n={...q,ia:true};
@@ -331,13 +360,14 @@ function combinarIA(q,ia){
   // Destino que nadie pudo reconocer (ni la IA ni las reglas): se pregunta en vez de buscar en todos lados
   n.destinoNoReconocido=n.ciudades.length||n.regiones.length||n.interes?null:
     (typeof ia.destinoNoReconocido=='string'&&ia.destinoNoReconocido.trim()?ia.destinoNoReconocido.trim().slice(0,40):q.destinoNoReconocido);
-  // La IA avisa si el texto no es un pedido de viaje; si hay datos concretos o un destino nombrado, se trata como viaje.
-  n.fueraDeTema=ia.fueraDeTema===true&&!tieneDatos(q)&&!n.destinoNoReconocido;
+  // La IA avisa si el texto no es un pedido de viaje. Solo se la contradice si las reglas ven un pedido de viaje claro
+  // (palabras de viaje, un destino nombrado o varios datos); un mes o un monto sueltos no alcanzan.
+  n.fueraDeTema=ia.fueraDeTema===true&&!n.destinoNoReconocido&&!esPedidoDeViaje(q,texto);
   return n;
 }
 async function leerConIA(texto){
   const q=leer(texto);
-  try{const {perfil}=await pedirIA({modo:'interpretar',texto:String(texto).slice(0,800)},12000);return combinarIA(q,perfil);}
+  try{const {perfil}=await pedirIA({modo:'interpretar',texto:String(texto).slice(0,800)},12000);return combinarIA(q,perfil,texto);}
   catch{q.fueraDeTema=!esPedidoDeViaje(q,texto);return q;}
 }
 
