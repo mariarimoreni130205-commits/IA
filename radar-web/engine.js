@@ -368,6 +368,8 @@ function combinarIA(q,ia,texto=''){
   // La IA avisa si el texto no es un pedido de viaje. Solo se la contradice si las reglas ven un pedido de viaje claro
   // (palabras de viaje, un destino nombrado o varios datos); un mes o un monto sueltos no alcanzan.
   n.fueraDeTema=ia.fueraDeTema===true&&!n.destinoNoReconocido&&!esPedidoDeViaje(q,texto);
+  // Respuesta con humor de la IA para mostrar en el buscador cuando el texto no es de viajes
+  n.comentario=n.fueraDeTema&&typeof ia.comentario=='string'&&ia.comentario.trim()?ia.comentario.trim().slice(0,300):null;
   return n;
 }
 async function leerConIA(texto){
@@ -381,7 +383,7 @@ async function leerConIA(texto){
 function perfilDesde(q){
   const p={regiones:[...q.regiones],ciudades:[...q.ciudades],excluir:[...q.excluir],sinAero:[...q.sinAero],meses:q.meses,origenes:q.origenes,
     presupuesto:q.presupuesto,diasMin:q.diasMin,diasMax:q.diasMax,maxEsc:q.maxEsc??1,maxHoras:q.maxHoras,pesos:{...PESOS0},
-    sinLimite:q.sinLimite,origenAbierto:q.origenAbierto,interes:null,destinoLibre:!q.ciudades.length,resumen:'',ia:!!q.ia,fueraDeTema:!!q.fueraDeTema,destinoNoReconocido:q.destinoNoReconocido||null};
+    sinLimite:q.sinLimite,origenAbierto:q.origenAbierto,interes:null,destinoLibre:!q.ciudades.length,resumen:'',ia:!!q.ia,fueraDeTema:!!q.fueraDeTema,comentario:q.comentario||null,destinoNoReconocido:q.destinoNoReconocido||null};
   if(q.interes)aplicarInteres(p,q.interes);
   if(q.cerca&&!q.regiones.length&&!q.ciudades.length){p.regiones=['brasil'];p.ciudades=[];p.destinoLibre=true}
   if(q.barato)p.pesos.precio=60;

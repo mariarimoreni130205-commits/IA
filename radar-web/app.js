@@ -202,8 +202,9 @@ function setChatOpen(open){
 }
 function openChat(){if(!current)return;if($('chat-panel').hidden)setChatOpen(true);}
 // The search box only takes travel requests.
-function offTopicSearch(){
-  $('search-error').textContent='Esto es un buscador de vuelos 😉 Contanos adónde, cuándo y con cuánto presupuesto querés viajar. Por ejemplo: «Europa en febrero, hasta US$ 1.200, por 14 días».';
+// If the AI wrote a witty reply, show it; otherwise the fixed message (rules only).
+function offTopicSearch(comentario){
+  $('search-error').textContent=comentario||'Esto es un buscador de vuelos 😉 Contanos adónde, cuándo y con cuánto presupuesto querés viajar. Por ejemplo: «Europa en febrero, hasta US$ 1.200, por 14 días».';
   $('search-error').hidden=false;$('query').focus();
 }
 // A destination nobody recognised: suggest close matches instead of searching everywhere.
@@ -451,7 +452,7 @@ document.addEventListener('submit',async event=>{
     if(searchBusy||chatBusy)return;
     $('search-button').disabled=true;$('search-button').innerHTML='<span class="processing">Entendiendo tu viaje</span>';
     let p;try{p=await parseSearchIA(text);}finally{$('search-button').disabled=false;$('search-button').innerHTML='<span>Encontrar vuelos</span>'+icon('arrow');}
-    if(p.fueraDeTema){offTopicSearch();return;}
+    if(p.fueraDeTema){offTopicSearch(p.comentario);return;}
     if(p.destinoNoReconocido){unknownDestination(p.destinoNoReconocido);return;}
     await executeSearch(p,text,{ask:true});
     // Bring the search answer or clarification directly into view.
@@ -465,7 +466,7 @@ document.addEventListener('submit',async event=>{
   }else if(form.id==='clarification-form'&&clarification){
     const c=clarification;const answers=c.qs.map((q,i)=>$('answer-'+i).value.trim()).filter(Boolean);
     if(!answers.length){toast('Elegí una respuesta o buscá con los datos que tenemos.');return;}
-    const text=c.text+'\nAclaraciones: '+answers.join('. ')+'.';clarification=null;const p=await parseSearchIA(text);if(p.fueraDeTema){offTopicSearch();return;}if(p.destinoNoReconocido){unknownDestination(p.destinoNoReconocido);return;}await executeSearch(p,text);
+    const text=c.text+'\nAclaraciones: '+answers.join('. ')+'.';clarification=null;const p=await parseSearchIA(text);if(p.fueraDeTema){offTopicSearch(p.comentario);return;}if(p.destinoNoReconocido){unknownDestination(p.destinoNoReconocido);return;}await executeSearch(p,text);
   }else if(form.id==='watch-form'&&watchDraft){
     const draft=watchDraft;const target=Number($('watch-target').value);if(target<50||target>100000)return;closeDialog();await createWatch(draft.p,target,draft.txt,draft.source);
   }
