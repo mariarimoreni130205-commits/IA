@@ -71,6 +71,8 @@ const VUELOS_PORTADA=[
   aero:v.aero,esc:v.esc,precio:v.precio,base:v.precio,horas:v.horas,dias:14,
   mes:1,anio:anioDe(1),dia:10,fuente:'sim'}));
 VUELOS_SIM.unshift(...VUELOS_PORTADA);
+// Tramo de regreso (destino → Ezeiza/Rosario): mismas escalas que la ida, duración con algo de variación (vientos, conexiones).
+{const R3=rng(909);VUELOS_SIM.forEach(f=>{f.vuelta={esc:f.esc,horas:+Math.max(1,f.horas+(R3()-.4)*1.6).toFixed(1)};});}
 
 /* ============ 2. FUENTE DE DATOS: API de precios reales (con respaldo simulado) ============ */
 const CACHE={};
@@ -82,8 +84,10 @@ function desdeApi(v){
   const dest=DESTINOS.find(d=>d.k==v.destino);
   const [a,m,d]=String(v.fecha||'').split('-').map(Number);
   if(!dest||!ORIGENES[v.origen]||!a||!m||!(v.precio>0))return null;
-  return {id:String(v.id),dest,origen:v.origen,aero:String(v.aero||'Aerolínea'),esc:Number(v.esc)||0,precio:v.precio,base:v.precio,
-    horas:v.horas||+(dest.h+(v.esc||0)*3).toFixed(1),dias:v.dias||7,mes:m-1,anio:a,dia:d||1,
+  const esc=Number(v.esc)||0,horas=v.horas||+(dest.h+esc*3).toFixed(1);
+  const escV=Number.isFinite(Number(v.escVuelta))&&v.escVuelta!==null?Number(v.escVuelta):esc;
+  return {id:String(v.id),dest,origen:v.origen,aero:String(v.aero||'Aerolínea'),esc,precio:v.precio,base:v.precio,
+    horas,vuelta:{esc:escV,horas:v.horasVuelta||+(dest.h+escV*3).toFixed(1)},dias:v.dias||7,mes:m-1,anio:a,dia:d||1,
     link:/^https:\/\/www\.aviasales\.com\//.test(v.link||'')?v.link:null,fuente:'real'};
 }
 async function obtenerVuelos(p,forzar){
@@ -532,6 +536,9 @@ function decidir(p,r){
 const azar=a=>a[Math.floor(Math.random()*a.length)];
 const pausa=ms=>new Promise(r=>setTimeout(r,ms));
 const escTxt=f=>f.esc==0?'directo':`${f.esc} escala${f.esc>1?'s':''}`;
+// Regreso del vuelo; los guardados antes de existir este dato repiten la ida.
+const vueltaDe=f=>f.vuelta||{esc:f.esc,horas:f.horas};
+const fechaVuelta=f=>{const d=new Date(f.anio,f.mes,f.dia+f.dias);return `${d.getDate()} ${MESES[d.getMonth()].slice(0,3)} ${d.getFullYear()}`;};
 const CAPACIDADES='Puedo buscar más barato o aceptar pagar más, evitar o aceptar escalas, priorizar vuelos cortos, cambiar los días de estadía, las fechas, la ciudad de salida o el destino, y sacar destinos o aerolíneas que no te gusten. También podés preguntarme cuál es la más barata, la más rápida, si hay directos o por qué elegí una opción.';
 
 // Charla social: saludos, agradecimientos, ayuda

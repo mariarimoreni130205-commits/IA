@@ -42,6 +42,8 @@ function normalizar(it, origen, destino) {
   // duration_to = minutos del vuelo de ida; si no viene, se estima con la duración total
   const minutos = Number(it.duration_to) || (Number(it.duration) || 0) / (vuelta ? 2 : 1);
   const fecha = String(it.departure_at).slice(0, 10);
+  // Regreso: duration_back y return_transfers, si el proveedor los manda
+  const minutosVuelta = Number(it.duration_back) || (vuelta && !it.duration_to ? minutos : 0);
   return {
     id: `r-${origen}-${destino}-${fecha}-${it.airline}${it.flight_number || ''}`,
     origen,
@@ -50,6 +52,8 @@ function normalizar(it, origen, destino) {
     esc: Math.min(3, Number(it.transfers) || 0),
     precio,
     horas: minutos ? +(minutos / 60).toFixed(1) : null,
+    escVuelta: vuelta && it.return_transfers != null ? Math.min(3, Number(it.return_transfers) || 0) : null,
+    horasVuelta: minutosVuelta ? +(minutosVuelta / 60).toFixed(1) : null,
     dias,
     fecha,
     link: it.link ? `https://www.aviasales.com${it.link}` : null,
