@@ -30,7 +30,7 @@ Abrí la dirección que imprime la terminal: `http://127.0.0.1:4173`.
 - Aviones seleccionables con origen, destino, progreso y tiempo de la animación; pulsos de despegue y aterrizaje.
 - Tres rutas destacadas que enfocan la cámara. La sección está inmediatamente antes de “Tu radar sigue buscando”.
 
-El motor original de interpretación, utilidad y diálogo se conserva en `engine.js`. El agente usa reglas; no se añadió un modelo de lenguaje generativo. Las salidas y las escalas solicitadas se respetan como restricciones. Las fechas cercanas y las diferencias respecto del presupuesto se explican en los resultados.
+El motor original de interpretación, utilidad y diálogo se conserva en `engine.js`. Las reglas funcionan como respaldo de la IA (ver «Inteligencia artificial: intérprete y copiloto») y completan lo que el modelo no aporte. Las salidas y las escalas solicitadas se respetan como restricciones. Las fechas cercanas y las diferencias respecto del presupuesto se explican en los resultados.
 
 ## Datos reales y demostrativos
 
