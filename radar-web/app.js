@@ -125,7 +125,7 @@ function flightGroups(p){
 function renderResults(){
   if(!current)return;
   const {p,datos,r}=current;
-  $('understood').innerHTML=`<span class="understood-label">${icon('sparkle')}Entendimos tu viaje:</span><div class="filter-tags">${profileTags(p).slice(0,7).map(t=>`<span class="filter-tag">${esc(t)}</span>`).join('')}</div><button class="text-link" data-action="edit-filters">Editar</button>`;
+  $('understood').innerHTML=`<span class="understood-label">${icon('sparkle')}Entendimos tu viaje${p.ia?' con IA':''}:</span><div class="filter-tags">${profileTags(p).slice(0,7).map(t=>`<span class="filter-tag">${esc(t)}</span>`).join('')}</div><button class="text-link" data-action="edit-filters">Editar</button>`;
   $('flight-grid').setAttribute('aria-busy','false');
   $('flight-grid').innerHTML=r.length?flightGroups(p):emptyState('Probemos con un poco más de aire.','No encontramos vuelos con esas condiciones. Podés ampliar el presupuesto, aceptar una escala o cambiar de mes.','edit-filters','Ajustar búsqueda');
   const perGroup=datos.fuente==='real'&&!current.preview?Math.max(r.filter(x=>x.f.fuente==='real').length,r.filter(x=>x.f.fuente==='sim').length):r.length;

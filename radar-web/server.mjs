@@ -6,6 +6,8 @@ import flights from './api/vuelos.js';
 import ia from './api/ia.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+// Claves locales opcionales en radar-web/.env (OPENROUTER_API_KEY, TRAVELPAYOUTS_TOKEN). No se sube a git.
+try{process.loadEnvFile(path.join(root,'.env'));}catch{}
 const port = Number(process.env.PORT || 4173);
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2'};
 const server = http.createServer(async (req,res)=>{
@@ -39,4 +41,7 @@ const server = http.createServer(async (req,res)=>{
     res.end(bytes);
   }catch{res.writeHead(404);res.end('No encontrado');}
 });
-server.listen(port,'127.0.0.1',()=>console.log(`Radar de Vuelos: http://127.0.0.1:${port}`));
+server.listen(port,'127.0.0.1',()=>{
+  console.log(`Radar de Vuelos: http://127.0.0.1:${port}`);
+  console.log(process.env.OPENROUTER_API_KEY?'IA: activa (OpenRouter)':'IA: sin OPENROUTER_API_KEY, el buscador usa solo las reglas');
+});

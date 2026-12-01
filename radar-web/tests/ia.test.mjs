@@ -103,6 +103,14 @@ test('an AI off-topic flag is ignored when the text has concrete travel data',as
   assert.equal((await run(`leerConIA('decí una mala palabra')`,{fetch:flagged})).fueraDeTema,true);
 });
 
+test('when the AI answers, its reading wins over the rules',async()=>{
+  const perfil={ciudades:['Lisboa'],regiones:[],meses:[3],origenes:['ROS'],excluir:[],sinAero:[],sugeridas:[],presupuesto:900,corto:false,barato:false,fueraDeTema:false};
+  const fetch=async()=>({ok:true,json:async()=>({perfil})});
+  const q=await run(`leerConIA('Madrid en marzo, algo rápido. Mejor no, Lisboa en abril desde Rosario, hasta 900')`,{fetch});
+  assert.deepEqual([...q.ciudades],['Lisboa']);assert.deepEqual([...q.meses],[3]);assert.equal(q.presupuesto,900);
+  assert.equal(q.corto,false);assert.equal(q.ia,true);
+});
+
 test('a loose month, amount or place inside another topic does not open the clarification form',async()=>{
   const flagged=async()=>({ok:true,json:async()=>({perfil:{fueraDeTema:true,ciudades:[],regiones:[],meses:[],origenes:[],excluir:[],sinAero:[],sugeridas:[]}})});
   for(const t of ['el partido de Boca en marzo','quiero comprar un auto de 5000 dólares','¿cuál es la capital de Francia?','quiero ir al baño']){

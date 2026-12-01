@@ -169,15 +169,16 @@ function vueloCompacto(v) {
 
 // Un intento; si el modelo devuelve vacío o un JSON roto (pasa a veces), se reintenta una vez.
 // Los errores 4xx (clave inválida, pedido rechazado) no se reintentan, salvo 429.
-async function preguntar(clave, sistema, mensajes, maxTokens) {
-  try { return await preguntarUnaVez(clave, sistema, mensajes, maxTokens); }
+// Cada intento tiene su propio límite de tiempo, para que los dos entren en la espera del navegador.
+async function preguntar(clave, sistema, mensajes, maxTokens, ms) {
+  try { return await preguntarUnaVez(clave, sistema, mensajes, maxTokens, ms); }
   catch (e) {
     if (/^HTTP 4\d\d/.test(e.message) && e.message !== 'HTTP 429') throw e;
-    return preguntarUnaVez(clave, sistema, mensajes, maxTokens);
+    return preguntarUnaVez(clave, sistema, mensajes, maxTokens, ms);
   }
 }
 
-async function preguntarUnaVez(clave, sistema, mensajes, maxTokens) {
+async function preguntarUnaVez(clave, sistema, mensajes, maxTokens, ms = 12000) {
   const r = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { Authorization: `Bearer ${clave}`, 'Content-Type': 'application/json', 'X-Title': 'Radar de Vuelos' },
@@ -186,11 +187,14 @@ async function preguntarUnaVez(clave, sistema, mensajes, maxTokens) {
       messages: [{ role: 'system', content: sistema }, ...mensajes],
       response_format: { type: 'json_object' },
       // Solo proveedores que respetan response_format: algunos lo ignoran y devuelven texto o JSON cortado.
-      provider: { require_parameters: true },
+      // Entre los que sirven, primero el de menor latencia: el buscador espera la respuesta.
+      provider: { require_parameters: true, sort: 'latency' },
+      // Sin razonamiento oculto: gasta los tokens de la respuesta (corta el JSON) y la hace más lenta.
+      reasoning: { enabled: false },
       temperature: 0.2,
       max_tokens: maxTokens,
     }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
@@ -224,7 +228,7 @@ export default async function handler(req, res) {
     if (body.modo === 'interpretar') {
       const pedido = texto(body.texto).trim();
       if (!pedido) { res.status(400).json({ error: 'pedido_invalido' }); return; }
-      const salida = await preguntar(clave, SISTEMA_INTERPRETAR + '\n\n' + contexto(), [{ role: 'user', content: pedido }], 1500);
+      const salida = await preguntar(clave, SISTEMA_INTERPRETAR + '\n\n' + contexto(), [{ role: 'user', content: pedido }], 1500, 12000);
       const perfil = limpiarPerfil(salida);
       if (!perfil) throw new Error('perfil inválido');
       res.status(200).json({ perfil, modelo: MODELO });
@@ -239,7 +243,7 @@ export default async function handler(req, res) {
       if (!mensajes.length || mensajes.at(-1).role !== 'user') { res.status(400).json({ error: 'pedido_invalido' }); return; }
       const vuelos = (Array.isArray(body.vuelos) ? body.vuelos : []).slice(0, MAX_VUELOS).map(vueloCompacto).filter(Boolean);
       const datos = `Búsqueda actual: ${texto(body.resumen, 600) || 'sin datos'}\nVuelos encontrados (ordenados por puntaje):\n${JSON.stringify(vuelos)}`;
-      const salida = await preguntar(clave, SISTEMA_COPILOTO + '\n\n' + contexto() + '\n\n' + datos, mensajes, 2000);
+      const salida = await preguntar(clave, SISTEMA_COPILOTO + '\n\n' + contexto() + '\n\n' + datos, mensajes, 2000, 14000);
       const respuesta = typeof salida?.respuesta === 'string' ? salida.respuesta.trim().slice(0, 2000) : '';
       if (!respuesta) throw new Error('respuesta vacía');
       const fueraDeTema = si(salida.fueraDeTema);

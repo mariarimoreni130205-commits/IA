@@ -352,7 +352,8 @@ function combinarIA(q,ia,texto=''){
   if(Number.isFinite(ia.diasMin)&&Number.isFinite(ia.diasMax)&&ia.diasMin>=1&&ia.diasMax>=ia.diasMin){n.diasMin=ia.diasMin;n.diasMax=ia.diasMax}
   if([0,1,2].includes(ia.maxEsc))n.maxEsc=ia.maxEsc;
   if(Number.isFinite(ia.maxHoras)&&ia.maxHoras>=1&&ia.maxHoras<=48)n.maxHoras=ia.maxHoras;
-  for(const k of ['sinLimite','barato','escalasOk','corto'])if(ia[k]===true)n[k]=true;
+  // Si la IA respondió, ella decide estas preferencias; las reglas no las encienden por su cuenta.
+  for(const k of ['sinLimite','barato','escalasOk','corto'])n[k]=ia[k]===true;
   // Si no nombró destino, la IA sugiere ciudades según lo que busca ("playa", "museos", "con chicos"…)
   const sugeridas=valida(ia.sugeridas).filter(c=>!n.excluir.includes(c));
   if(!n.ciudades.length&&!n.regiones.length&&sugeridas.length)
@@ -367,7 +368,8 @@ function combinarIA(q,ia,texto=''){
 }
 async function leerConIA(texto){
   const q=leer(texto);
-  try{const {perfil}=await pedirIA({modo:'interpretar',texto:String(texto).slice(0,800)},12000);return combinarIA(q,perfil,texto);}
+  // El servidor hace hasta dos intentos de 12 s: se espera lo suficiente para no caer en las reglas antes de tiempo.
+  try{const {perfil}=await pedirIA({modo:'interpretar',texto:String(texto).slice(0,800)},27000);return combinarIA(q,perfil,texto);}
   catch{q.fueraDeTema=!esPedidoDeViaje(q,texto);return q;}
 }
 
