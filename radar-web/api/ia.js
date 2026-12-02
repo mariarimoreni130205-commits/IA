@@ -170,7 +170,7 @@ function vueloCompacto(v) {
   return {
     destino: texto(v.destino, 60), pais: texto(v.pais, 60), origen: texto(v.origen, 40), aerolinea: texto(v.aerolinea, 40),
     precioUSD: entero(v.precio, 1, 100000), escalas: entero(v.escalas, 0, 5), horasDeVuelo: Number(v.horas) || null,
-    diasDeViaje: entero(v.dias, 0, 365), salida: texto(v.fecha, 20), fuente: v.fuente === 'real' ? 'real' : 'simulado',
+    diasDeViaje: entero(v.dias, 0, 365), salida: texto(v.fecha, 20), horaSalida: texto(v.hora, 5), horaSalidaVuelta: texto(v.horaVuelta, 5), fuente: v.fuente === 'real' ? 'real' : 'simulado',
     puntaje: entero(v.puntaje, 0, 100),
   };
 }

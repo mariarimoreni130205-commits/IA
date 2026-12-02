@@ -66,3 +66,8 @@ test('real responses carry simulated flights separately so both can be shown apa
   assert.ok(result.vuelos.every(f=>f.fuente==='real'));
   assert.ok(result.simulados.length>0&&result.simulados.every(f=>f.fuente==='sim'));
 });
+test('flights carry valid departure times, and malformed provider times are dropped',()=>{
+  assert.ok(run('VUELOS_SIM.every(f=>horaValida(f.hora)&&horaValida(f.vuelta.hora))'));
+  const r=run(`desdeApi({id:'x',destino:'MAD',origen:'EZE',fecha:'2027-02-10',precio:900,hora:'10:35',horaVuelta:'<b>'})`);
+  assert.equal(r.hora,'10:35');assert.equal(r.vuelta.hora,null);
+});

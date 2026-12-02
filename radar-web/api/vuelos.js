@@ -33,6 +33,9 @@ function mesFuturo(mes) {
   return `${anio}-${String(mes + 1).padStart(2, '0')}`;
 }
 
+// Hora local del aeropuerto, tal como la manda el proveedor ('AAAA-MM-DDTHH:MM…'); null si no viene.
+const horaLocal = (txt) => /^[0-9]{4}-[0-9]{2}-[0-9]{2}T([0-9]{2}:[0-9]{2})/.exec(String(txt || ''))?.[1] || null;
+
 function normalizar(it, origen, destino) {
   const salida = new Date(it.departure_at);
   const vuelta = it.return_at ? new Date(it.return_at) : null;
@@ -56,6 +59,8 @@ function normalizar(it, origen, destino) {
     horasVuelta: minutosVuelta ? +(minutosVuelta / 60).toFixed(1) : null,
     dias,
     fecha,
+    hora: horaLocal(it.departure_at),
+    horaVuelta: horaLocal(it.return_at),
     link: it.link ? `https://www.aviasales.com${it.link}` : null,
   };
 }

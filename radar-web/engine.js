@@ -74,6 +74,11 @@ VUELOS_SIM.unshift(...VUELOS_PORTADA);
 // Tramo de regreso (destino → Ezeiza/Rosario): mismas escalas que la ida, duración con algo de variación (vientos, conexiones).
 {const R3=rng(909);VUELOS_SIM.forEach(f=>{f.vuelta={esc:f.esc,horas:+Math.max(1,f.horas+(R3()-.4)*1.6).toFixed(1)};});}
 
+// Horarios simulados de salida (ida y vuelta), con semilla propia para no alterar los demás datos.
+{const R4=rng(2718),hora=()=>String(5+Math.floor(R4()*19)).padStart(2,'0')+':'+String(Math.floor(R4()*12)*5).padStart(2,'0');
+  VUELOS_SIM.forEach(f=>{f.hora=hora();f.vuelta.hora=hora();});}
+const horaValida=h=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(h||'')?h:null;
+
 /* ============ 2. FUENTE DE DATOS: API de precios reales (con respaldo simulado) ============ */
 const CACHE={};
 function destinosDe(p){
@@ -87,7 +92,7 @@ function desdeApi(v){
   const esc=Number(v.esc)||0,horas=v.horas||+(dest.h+esc*3).toFixed(1);
   const escV=Number.isFinite(Number(v.escVuelta))&&v.escVuelta!==null?Number(v.escVuelta):esc;
   return {id:String(v.id),dest,origen:v.origen,aero:String(v.aero||'Aerolínea'),esc,precio:v.precio,base:v.precio,
-    horas,vuelta:{esc:escV,horas:v.horasVuelta||+(dest.h+escV*3).toFixed(1)},dias:v.dias||7,mes:m-1,anio:a,dia:d||1,
+    horas,hora:horaValida(v.hora),vuelta:{hora:horaValida(v.horaVuelta),esc:escV,horas:v.horasVuelta||+(dest.h+escV*3).toFixed(1)},dias:v.dias||7,mes:m-1,anio:a,dia:d||1,
     link:/^https:\/\/www\.aviasales\.com\//.test(v.link||'')?v.link:null,fuente:'real'};
 }
 async function obtenerVuelos(p,forzar){
