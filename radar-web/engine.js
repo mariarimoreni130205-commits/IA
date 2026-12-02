@@ -128,12 +128,14 @@ const PAISES=[[/espana/,['Madrid','Barcelona']],[/italia/,['Roma']],[/francia/,[
   [/inglaterra|reino unido/,['Londres']],[/mexico/,['Cancún']],[/republica dominicana|dominicana/,['Punta Cana']],
   [/new york|\bnyc\b/,['Nueva York']],[/floripa/,['Florianópolis']],[/\brio\b/,['Río de Janeiro']]];
 // Intereses: si el usuario no dice adónde pero sí qué quiere hacer, el agente infiere destinos
+// "salir de noche" es un horario de vuelo, salvo que el resto del texto hable de fiesta o de un lugar para salir
+const FIESTA=/fiesta|boliche|vida nocturna|\bbailar\b|\bjoda\b|(?:lugar|lugares|ciudad|ciudades|destino|destinos|donde|lado) (?:[a-z]+ )?(?:para |pueda |podamos |se pueda )?salir (?:de|a la|por la) noche/;
 const INTERESES=[
   {re:/\bplaya|\bsol\b|calor|\bmar\b|arena|broncear|clima calido/,nombre:'playa',regiones:['brasil','caribe']},
   {re:/cultura|museo|historia|\barte\b|arquitectura|monumento/,nombre:'cultura e historia',ciudades:['Roma','París','Madrid','Londres']},
   {re:/compras|shopping|outlet|comprar (ropa|cosas|tecnologia)/,nombre:'compras',ciudades:['Miami','Nueva York']},
   {re:/romantic|luna de miel|aniversario|con mi (novia|novio|pareja|esposa|esposo|marido|mujer)/,nombre:'un viaje en pareja',ciudades:['París','Roma','Punta Cana','Lisboa']},
-  {re:/fiesta|boliche|vida nocturna|salir de noche|\bjoda\b/,nombre:'salir de noche',ciudades:['Barcelona','Río de Janeiro','Cancún','Miami']},
+  {re:FIESTA,nombre:'salir de noche',ciudades:['Barcelona','Río de Janeiro','Cancún','Miami']},
   {re:/con (los |mis )?(chicos|hijos|nenes|ninos)|en familia|familiar|parques? (tematico|de diversiones)|disney/,nombre:'un viaje en familia',ciudades:['Miami','Cancún','Punta Cana']},
   {re:/naturaleza|tranquil|relaj|descansar|desconectar/,nombre:'descansar',ciudades:['Florianópolis','Punta Cana','Lisboa']},
   {re:/futbol|estadio/,nombre:'fútbol',ciudades:['Madrid','Barcelona','Londres','Río de Janeiro']},
@@ -212,6 +214,8 @@ const nombreFranjas=fs=>fs.map(k=>FRANJA_NOMBRE[k]).join(' o ');
 function leerHorarios(t){
   const res={ida:[],vuelta:[],abierto:/(cualquier|todo) horario|a cualquier hora|no (me )?importan? (la hora|el horario|los horarios)|me da igual (la hora|el horario)/.test(t)};
   let tramo='ida';
+  // "una ciudad para salir de noche a bailar": la noche es el plan, no el horario del vuelo
+  if(FIESTA.test(t)&&!/vuelo|volar|despeg/.test(t))t=t.replace(/salir (?:de|a la|por la) noche/g,' ');
   t.replace(/ida y vuelta/g,' ').split(/[,.;]| y /).forEach(parte=>{
     const tramos=[...parte.matchAll(/\b(?:(vuelta|volver|vuelvo|volvemos|volviendo|regres\w*)|(ida|salir|salgo|salimos|saliendo|salida|irme|irnos))\b/g)];
     if(tramos.length)tramo=tramos[tramos.length-1][1]?'vuelta':'ida';
@@ -323,6 +327,10 @@ function leer(texto){
   // Aerolíneas a evitar ("sin LATAM", "no quiero volar con Iberia")
   AEROLINEAS.forEach(a=>{const x=t.match(new RegExp('\\b'+sin(a)+'\\b'));if(x&&negado(t,x.index))q.sinAero.push(a)});
 
+  // Solo dijo un horario ("quiero salir de noche"): hay que preguntarle el destino
+  q.soloHorario=!!(q.horarioIda.length||q.horarioVuelta.length)&&t.trim().split(/\s+/).length<=8&&
+    !tieneDatos({...q,horarioIda:[],horarioVuelta:[]});
+
   // "Quiero ir a <lugar que no conocemos>": se avisa en vez de buscar en todos los destinos
   q.destinoNoReconocido=null;
   if(!q.ciudades.length&&!q.regiones.length&&!q.interes&&!q.destinoAbierto&&!q.excluir.length){
@@ -356,7 +364,7 @@ const PREGUNTA_GENERAL=/^(?:y |che |hola )?(?:que|cual|cuales|quien|quienes|como
 // Un dato suelto (un mes, un monto) no alcanza: "el partido de Boca en marzo" no es un viaje.
 function esPedidoDeViaje(q,texto){
   const t=normalizar(texto).trim();
-  if(PALABRAS_VIAJE.test(t)||q.destinoNoReconocido)return true;
+  if(PALABRAS_VIAJE.test(t)||q.destinoNoReconocido||q.soloHorario)return true;
   const destino=!!(q.ciudades.length||q.regiones.length||q.excluir.length||q.interes||q.destinoAbierto);
   // "ir a" solo cuenta junto con un destino o un dato: "cuánto sale ir a Madrid" sí, "ir al baño" no
   const ir=/\b(?:ir|irnos) (?:a|al|hacia|para)\b/.test(t);
@@ -387,7 +395,9 @@ function combinarIA(q,ia,texto=''){
   if(meses.length)n.meses=[...new Set(meses)];
   const origenes=Array.isArray(ia.origenes)?ia.origenes.filter(o=>ORIGENES[o]):[];
   if(origenes.length)n.origenes=[...new Set(origenes)];
-  for(const k of ['horarioIda','horarioVuelta']){
+  // Si la noche es el plan (fiesta) y las reglas no leyeron un horario, la IA no puede agregarlo.
+  const nt=normalizar(texto),planNoche=FIESTA.test(nt)&&!/vuelo|volar|despeg/.test(nt)&&!q.horarioIda.length&&!q.horarioVuelta.length;
+  if(!planNoche)for(const k of ['horarioIda','horarioVuelta']){
     const fs=Array.isArray(ia[k])?ia[k].filter(x=>Object.hasOwn(FRANJAS,x)):[];
     if(fs.length)n[k]=[...new Set(fs)];
   }
@@ -401,7 +411,10 @@ function combinarIA(q,ia,texto=''){
   for(const k of ['sinLimite','barato','escalasOk','corto'])n[k]=ia[k]===true;
   // Si no nombró destino, la IA sugiere ciudades según lo que busca ("playa", "museos", "con chicos"…)
   const sugeridas=valida(ia.sugeridas).filter(c=>!n.excluir.includes(c));
-  if(!n.ciudades.length&&!n.regiones.length&&sugeridas.length)
+  // Un horario nocturno no es un plan de fiesta: no se sugieren ciudades por eso.
+  const confundeNoche=!q.interes&&(q.soloHorario||q.horarioIda.includes('noche')&&/noche|noctur|fiesta|boliche|salir/i.test(ia.interes||''));
+  n.soloHorario=!!q.soloHorario&&!n.ciudades.length&&!n.regiones.length;
+  if(!n.ciudades.length&&!n.regiones.length&&sugeridas.length&&!confundeNoche)
     n.interes={nombre:typeof ia.interes=='string'&&ia.interes?ia.interes.slice(0,40):'lo que buscás',ciudades:sugeridas};
   // Destino que nadie pudo reconocer (ni la IA ni las reglas): se pregunta en vez de buscar en todos lados
   n.destinoNoReconocido=n.ciudades.length||n.regiones.length||n.interes?null:
@@ -424,7 +437,7 @@ async function leerConIA(texto){
 function perfilDesde(q){
   const p={regiones:[...q.regiones],ciudades:[...q.ciudades],excluir:[...q.excluir],sinAero:[...q.sinAero],meses:q.meses,origenes:q.origenes,
     presupuesto:q.presupuesto,diasMin:q.diasMin,diasMax:q.diasMax,maxEsc:q.maxEsc??1,maxHoras:q.maxHoras,pesos:{...PESOS0},
-    horarioIda:[...(q.horarioIda||[])],horarioVuelta:[...(q.horarioVuelta||[])],horarioAbierto:!!q.horarioAbierto,
+    horarioIda:[...(q.horarioIda||[])],horarioVuelta:[...(q.horarioVuelta||[])],horarioAbierto:!!q.horarioAbierto,pedirDestino:!!q.soloHorario,
     sinLimite:q.sinLimite,origenAbierto:q.origenAbierto,interes:null,destinoLibre:!q.ciudades.length,resumen:'',ia:!!q.ia,fueraDeTema:!!q.fueraDeTema,comentario:q.comentario||null,destinoNoReconocido:q.destinoNoReconocido||null};
   if(q.interes)aplicarInteres(p,q.interes);
   if(q.cerca&&!q.regiones.length&&!q.ciudades.length){p.regiones=['brasil'];p.ciudades=[];p.destinoLibre=true}
@@ -469,6 +482,7 @@ function resumir(p){
 // Si falta información importante, el agente pregunta (máximo 2 preguntas)
 function preguntasPara(p){
   const qs=[];
+  if(p.pedirDestino&&!p.ciudades.length&&!p.regiones.length)qs.push({pregunta:'¿A dónde querés viajar?',opciones:['Europa','Brasil','Caribe','Cualquier destino']});
   if(!p.presupuesto&&!p.sinLimite)qs.push({pregunta:'¿Cuánto querés gastar como máximo en el pasaje de ida y vuelta?',opciones:['Hasta US$ 500','Hasta US$ 900','Hasta US$ 1300','No tengo límite']});
   if(!p.origenes.length&&!p.origenAbierto)qs.push({pregunta:'¿Desde dónde salís?',opciones:['Buenos Aires','Rosario','Cualquiera de las dos']});
   if(!p.meses.length){const prox=[1,2,3].map(i=>MESES[(HOY.getMonth()+i)%12]);qs.push({pregunta:'¿Para qué mes?',opciones:[...prox.map(m=>m[0].toUpperCase()+m.slice(1)),'Cuando sea más barato']})}

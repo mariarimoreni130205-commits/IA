@@ -94,3 +94,19 @@ test('the chat rules change and clear the time filter, and old saved searches st
     delete p.horarioIda;delete p.horarioVuelta;return {a:[...a.n.horarioIda],b:b.n.horarioIda.length,viejo:buscarVuelos(p,VUELOS_SIM).length};})()`);
   assert.equal(r.a[0],'noche');assert.equal(r.b,0);assert.ok(r.viejo>0);
 });
+test('"salir de noche" is a flight time, unless the text is clearly about nightlife',()=>{
+  const h=s=>JSON.parse(run('(()=>{const q=leer('+JSON.stringify(s)+');const p=perfilDesde(q);return JSON.stringify({ida:q.horarioIda,interes:q.interes&&q.interes.nombre,viaje:esPedidoDeViaje(q,'+JSON.stringify(s)+'),pregunta:preguntasPara(p)[0]?.pregunta,ciudades:p.ciudades});})()'));
+  for(const s of ['quiero salir de noche','Quiero salir a la noche','quiero salir a la mañana']){const x=h(s);assert.equal(x.interes,null,s);assert.equal(x.viaje,true,s);assert.equal(x.pregunta,'¿A dónde querés viajar?',s);assert.equal(x.ciudades.length,0,s);}
+  const m=h('Quiero ir a Madrid y salir de noche');assert.deepEqual(m.ida,['noche']);assert.deepEqual(m.ciudades,['Madrid']);assert.notEqual(m.pregunta,'¿A dónde querés viajar?');
+  const f=h('vuelos en febrero, salir de noche');assert.deepEqual(f.ida,['noche']);assert.equal(f.interes,null);assert.notEqual(f.pregunta,'¿A dónde querés viajar?');
+  const r=h('quiero salir de noche\nAclaraciones: Madrid.');assert.deepEqual(r.ida,['noche']);assert.deepEqual(r.ciudades,['Madrid']);
+  for(const s of ['busco una ciudad para salir de noche','quiero salir de noche a bailar','quiero boliches']){const x=h(s);assert.equal(x.interes,'salir de noche',s);assert.deepEqual(x.ida,[],s);}
+});
+test('the AI cannot turn a bare night departure into a party trip or an off-topic request',()=>{
+  const r=run(`(()=>{const s='quiero salir de noche';const n=combinarIA(leer(s),{interes:'vida nocturna',sugeridas:['Barcelona','Miami'],horarioIda:['noche'],fueraDeTema:true},s);const p=perfilDesde(n);return {i:n.interes,f:n.fueraDeTema,q:preguntasPara(p)[0].pregunta};})()`);
+  assert.equal(r.i,null);assert.equal(r.f,false);assert.equal(r.q,'¿A dónde querés viajar?');
+});
+test('the AI cannot add a night flight filter to a nightlife request',()=>{
+  const r=run(`(()=>{const s='busco una ciudad para salir de noche';const n=combinarIA(leer(s),{interes:'vida nocturna',sugeridas:['Barcelona'],horarioIda:['noche']},s);return {h:n.horarioIda.length,c:n.interes.ciudades[0]};})()`);
+  assert.equal(r.h,0);assert.equal(r.c,'Barcelona');
+});
