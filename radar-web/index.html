@@ -84,6 +84,8 @@
             <label>Presupuesto máximo (USD)<input id="filter-budget" type="number" min="50" max="100000" step="1" placeholder="Sin límite"></label>
             <label>Días de viaje<input id="filter-days" type="number" min="1" max="90" step="1" placeholder="Cualquier duración"></label>
             <label>Escalas<select id="filter-stops"><option value="0">Solo directos</option><option value="1">Hasta 1 escala</option><option value="2">Hasta 2 escalas</option></select></label>
+            <label>Horario de ida<select id="filter-time-out"><option value="">Cualquier horario</option><option value="madrugada">Madrugada (0 a 6 h)</option><option value="manana">Mañana (6 a 12 h)</option><option value="tarde">Tarde (12 a 19 h)</option><option value="noche">Noche (19 a 24 h)</option></select></label>
+            <label>Horario de vuelta<select id="filter-time-back"><option value="">Cualquier horario</option><option value="madrugada">Madrugada (0 a 6 h)</option><option value="manana">Mañana (6 a 12 h)</option><option value="tarde">Tarde (12 a 19 h)</option><option value="noche">Noche (19 a 24 h)</option></select></label>
             <button class="button primary" type="submit">Aplicar cambios<span data-icon="arrow"></span></button>
           </div>
         </form>

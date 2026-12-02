@@ -71,3 +71,26 @@ test('flights carry valid departure times, and malformed provider times are drop
   const r=run(`desdeApi({id:'x',destino:'MAD',origen:'EZE',fecha:'2027-02-10',precio:900,hora:'10:35',horaVuelta:'<b>'})`);
   assert.equal(r.hora,'10:35');assert.equal(r.vuelta.hora,null);
 });
+test('departure time slots are read for each leg without confusing dates or stays',()=>{
+  const h=s=>JSON.parse(run('(()=>{const q=leer('+JSON.stringify(s)+');return JSON.stringify([q.horarioIda,q.horarioVuelta,q.horarioAbierto]);})()'));
+  assert.deepEqual(h('Madrid, quiero salir de noche'),[['noche'],[],false]);
+  assert.deepEqual(h('Madrid, salir a la mañana y volver a la noche'),[['manana'],['noche'],false]);
+  assert.deepEqual(h('Madrid saliendo a la mañana o a la tarde'),[['manana','tarde'],[],false]);
+  assert.deepEqual(h('Madrid ida y vuelta, vuelo nocturno'),[['noche'],[],false]);
+  assert.deepEqual(h('Madrid, no quiero salir de madrugada'),[['manana','tarde','noche'],[],false]);
+  assert.deepEqual(h('quiero volver por la tarde'),[[],['tarde'],false]);
+  assert.deepEqual(h('cualquier horario me sirve'),[[],[],true]);
+  assert.deepEqual(h('no me importa salir de madrugada'),[[],[],false]);
+  for(const s of ['viajar mañana a Madrid','a partir de mañana','7 noches en Madrid','más tarde en el año'])assert.deepEqual(h(s),[[],[],false],s);
+});
+test('the time filter only keeps matching flights and drops those with no known time',()=>{
+  const r=run(`(()=>{const p=perfilDesde(leer('Europa, salir de noche y volver a la mañana, cualquier destino, sin limite, 2 escalas'));
+    const sin={...VUELOS_SIM[0],id:'sin-hora',hora:null};
+    const r=buscarVuelos(p,[...VUELOS_SIM,sin]);return {n:r.length,ok:r.every(x=>+x.f.hora.slice(0,2)>=19&&+x.f.vuelta.hora.slice(0,2)>=6&&+x.f.vuelta.hora.slice(0,2)<12),resumen:p.resumen};})()`);
+  assert.ok(r.n>0);assert.ok(r.ok);assert.match(r.resumen,/salida a la noche, con vuelta a la mañana/);
+});
+test('the chat rules change and clear the time filter, and old saved searches still work',()=>{
+  const r=run(`(()=>{const p=perfilDesde(leer('Madrid en febrero'));const a=ajustar(p,'quiero salir de noche',null);const b=ajustar(a.n,'cualquier horario',null);
+    delete p.horarioIda;delete p.horarioVuelta;return {a:[...a.n.horarioIda],b:b.n.horarioIda.length,viejo:buscarVuelos(p,VUELOS_SIM).length};})()`);
+  assert.equal(r.a[0],'noche');assert.equal(r.b,0);assert.ok(r.viejo>0);
+});

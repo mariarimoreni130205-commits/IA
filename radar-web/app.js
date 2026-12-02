@@ -8,7 +8,7 @@ const money=n=>'US$ '+Math.round(n).toLocaleString('es-AR');
 const fecha=f=>`${f.dia} ${MESES[f.mes].slice(0,3)} ${f.anio}`;
 const NOMP={precio:'precio',escalas:'pocas escalas',origen:'ciudad de salida',viaje:'duración del viaje',vuelo:'vuelo corto',fecha:'fecha de salida'};
 const COUNTRIES={...Object.fromEntries(Object.entries(globalThis.RADAR_AIRPORTS||{}).map(([code,a])=>[code,a.country])),LIS:'Portugal',MAD:'España',FCO:'Italia',CDG:'Francia',BCN:'España',LHR:'Reino Unido',MIA:'Estados Unidos',JFK:'Estados Unidos',GIG:'Brasil',FLN:'Brasil',PUJ:'Rep. Dominicana',CUN:'México'};
-const PHOTOS={LIS:'lisboa.webp',MAD:'madrid.webp',FCO:'roma.webp',BCN:'barcelona.jpg',CDG:'paris.jpg',AMS:'amsterdam.jpg',MIA:'miami.png',IST:'estambul.png',KEF:'reikiavik.png',LHR:'londres.png'};
+const PHOTOS={LIS:'lisboa.webp',MAD:'madrid.webp',FCO:'roma.webp',BCN:'barcelona.jpg',CDG:'paris.jpg',AMS:'amsterdam.jpg',MIA:'miami.png',IST:'estambul.png',KEF:'reikiavik.png',LHR:'londres.png',GIG:'rio.jpg'};
 const DEMO_QUERY='Quiero ir a Europa en febrero, hasta US$ 1.200, por 14 días.';
 const STORAGE_KEY='radar-vuelos-v2';
 const ICON_PATHS={
@@ -82,6 +82,8 @@ function profileTags(p){
   tags.push(p.presupuesto?'Hasta '+money(p.presupuesto):'Sin tope de precio');
   if(p.diasMin!=null)tags.push(p.diasMin===p.diasMax?`${p.diasMin} días`:`${p.diasMin}–${p.diasMax} días`);
   tags.push(p.maxEsc===0?'Solo directos':`Máx. ${p.maxEsc} escala${p.maxEsc>1?'s':''}`);
+  if(p.horarioIda?.length)tags.push('Ida '+nombreFranjas(p.horarioIda));
+  if(p.horarioVuelta?.length)tags.push('Vuelta '+nombreFranjas(p.horarioVuelta));
   if(p.maxHoras)tags.push(`Hasta ${p.maxHoras} h de vuelo`);
   return tags;
 }
@@ -130,9 +132,9 @@ function flightGroups(p){
 function renderResults(){
   if(!current)return;
   const {p,datos,r}=current;
-  $('understood').innerHTML=`<span class="understood-label">${icon('sparkle')}Entendimos tu viaje${p.ia?' con IA':''}:</span><div class="filter-tags">${profileTags(p).slice(0,7).map(t=>`<span class="filter-tag">${esc(t)}</span>`).join('')}</div><button class="text-link" data-action="edit-filters">Editar</button>`;
+  $('understood').innerHTML=`<span class="understood-label">${icon('sparkle')}Entendimos tu viaje${p.ia?' con IA':''}:</span><div class="filter-tags">${profileTags(p).slice(0,9).map(t=>`<span class="filter-tag">${esc(t)}</span>`).join('')}</div><button class="text-link" data-action="edit-filters">Editar</button>`;
   $('flight-grid').setAttribute('aria-busy','false');
-  $('flight-grid').innerHTML=r.length?flightGroups(p):emptyState('Probemos con un poco más de aire.','No encontramos vuelos con esas condiciones. Podés ampliar el presupuesto, aceptar una escala o cambiar de mes.','edit-filters','Ajustar búsqueda');
+  $('flight-grid').innerHTML=r.length?flightGroups(p):emptyState('Probemos con un poco más de aire.','No encontramos vuelos con esas condiciones. Podés ampliar el presupuesto, aceptar una escala, o cambiar de mes o de horario.','edit-filters','Ajustar búsqueda');
   const perGroup=datos.fuente==='real'&&!current.preview?Math.max(r.filter(x=>x.f.fuente==='real').length,r.filter(x=>x.f.fuente==='sim').length):r.length;
   $('show-all').hidden=perGroup<=3&&!current.preview;$('show-all').innerHTML=(showAll?'Ver menos opciones':'Ver todas las opciones')+icon('arrow');
   const real=datos.fuente==='real';
@@ -186,11 +188,20 @@ function showClarifications(p,text,qs){
   $('clarifications').innerHTML=`<h2>Antes de despegar, un detalle.</h2><p>${esc(p.resumen)}</p><form id="clarification-form">${qs.map((q,i)=>`<div class="clarification-question"><label for="answer-${i}">${esc(q.pregunta)}</label><div class="suggestions">${q.opciones.map(o=>`<button type="button" data-answer="${i}" data-value="${esc(o)}">${esc(o)}</button>`).join('')}</div><input id="answer-${i}" name="answer-${i}" placeholder="O escribí tu respuesta" maxlength="200"></div>`).join('')}<div class="clarification-actions"><button type="submit" class="button primary">Continuar${icon('arrow')}</button><button type="button" class="button outline" data-action="skip-questions">Buscar con lo que tenemos</button></div></form>`;
   $('clarifications').hidden=false;$('clarifications').scrollIntoView({behavior:'smooth',block:'center'});
 }
+// Several time slots ("mañana o tarde") appear as one extra option in the select.
+function setTimeFilter(id,slots=[]){
+  const select=$(id),value=slots.join(',');
+  select.querySelector('[data-mixed]')?.remove();
+  if(slots.length>1){const option=document.createElement('option');option.value=value;option.dataset.mixed='';option.textContent=nombreFranjas(slots);select.append(option);}
+  select.value=value;
+}
+const timeFilter=id=>$(id).value?$(id).value.split(','):[];
 function openFilters(){
   if(!current)return;setView('explorar');
   $('filters-form').hidden=false;$('filter-budget').value=current.p.presupuesto||'';
   $('filter-days').value=current.p.diasMin!=null?Math.round((current.p.diasMin+current.p.diasMax)/2):'';
   $('filter-stops').value=current.p.maxEsc;
+  setTimeFilter('filter-time-out',current.p.horarioIda);setTimeFilter('filter-time-back',current.p.horarioVuelta);
   setTimeout(()=>$('filters-form').scrollIntoView({behavior:'smooth',block:'center'}),0);
 }
 function renderChat(pending=false){
@@ -238,6 +249,8 @@ async function copilotReply(){
   if(res.nuevaBusqueda){
     const n=perfilDesde(combinarIA(leer(''),res.nuevaBusqueda));
     if(!n.origenes.length&&!n.origenAbierto){n.origenes=[...current.p.origenes];n.origenAbierto=current.p.origenAbierto;}
+    // The time filter stays unless the traveller changes it or says any time is fine.
+    if(!n.horarioAbierto)for(const k of ['horarioIda','horarioVuelta'])if(!n[k].length)n[k]=[...(current.p[k]||[])];
     n.resumen=resumir(n);
     const datos=await obtenerVuelos(n);const r=buscarVuelos(n,poolDe(datos));
     if(!r.length)text+=' Con esos cambios no encontré vuelos, así que mantuve la búsqueda anterior. Probemos con otras fechas o un presupuesto más amplio.';
@@ -302,7 +315,7 @@ function toggleBookmark(id){
   saveState();renderResults();renderSaved();if($('detail-dialog').open&&dialogFlight)showFlight(id,dialogFlight);
 }
 function watchName(w){const dest=w.p.ciudades?.length?juntar(w.p.ciudades):w.p.regiones?.length?juntar(w.p.regiones.map(r=>REGION_NOMBRE[r])):'Cualquier destino';const origin=w.p.origenes?.length?juntar(w.p.origenes.map(o=>ORIGENES[o])):'Cualquier salida';return `${origin} → ${dest}`;}
-function watchSubtitle(w){const month=w.p.meses.length?w.p.meses.map(m=>MESES[m][0].toUpperCase()+MESES[m].slice(1)).join(' / '):'Fechas flexibles';return month+(w.target?' · Hasta '+money(w.target):' · Mejor oportunidad');}
+function watchSubtitle(w){const month=w.p.meses.length?w.p.meses.map(m=>MESES[m][0].toUpperCase()+MESES[m].slice(1)).join(' / '):'Fechas flexibles';return month+(w.p.horarioIda?.length?' · Ida '+nombreFranjas(w.p.horarioIda):'')+(w.p.horarioVuelta?.length?' · Vuelta '+nombreFranjas(w.p.horarioVuelta):'')+(w.target?' · Hasta '+money(w.target):' · Mejor oportunidad');}
 function watchVisual(w){const city=w.p.ciudades?.[0];const f=w.best?.f||{dest:DESTINOS.find(d=>d.c===city)||DESTINOS[3]};return `<div class="watch-thumb">${photo(f,true)}</div>`;}
 function sampleWatches(){return [{key:'LIS',price:850},{key:'MAD',price:900}].map(({key,price})=>{const p=demoProfile();p.ciudades=[DESTINOS.find(d=>d.k===key).c];p.regiones=[];return {id:'example-'+key,p,target:price,enabled:false,example:true};});}
 function watchRow(w){
@@ -319,7 +332,10 @@ function renderSaved(){
 function openWatchDialog(x=null,preset=null){
   if(!current)return;
   const p=JSON.parse(JSON.stringify(preset||current.p));
-  if(x){p.ciudades=[x.f.dest.c];p.regiones=[];p.origenes=[x.f.origen];p.meses=[x.f.mes];p.destinoLibre=false;}
+  if(x){p.ciudades=[x.f.dest.c];p.regiones=[];p.origenes=[x.f.origen];p.meses=[x.f.mes];p.destinoLibre=false;
+    // A saved flight may come from another search: never create an alert that excludes that same flight.
+    if(!cumpleHorario(x.f.hora,p.horarioIda))p.horarioIda=[];
+    if(!cumpleHorario(vueltaDe(x.f).hora,p.horarioVuelta))p.horarioVuelta=[];}
   p.resumen=resumir(p);watchDraft={p,txt:current.txt,source:current.datos.fuente};dialogFlight=null;
   showDialog(`<div class="dialog-content"><p class="eyebrow">QUE NO SE TE ESCAPE</p><h2>Creá tu alerta.</h2><p class="watch-dialog-copy">${esc(watchName({p}))}</p><form class="dialog-form" id="watch-form"><label for="watch-target">Avisame cuando el precio sea de hasta (USD)<input id="watch-target" type="number" min="50" max="100000" step="1" value="${x?.f.precio||p.presupuesto||1000}" required></label><p class="dialog-note">La búsqueda se guarda en este navegador y se revisa mientras tenés la app abierta. En modo demo, los precios son simulados.</p><button class="button primary" type="submit">Activar mi radar${icon('bell')}</button></form></div>`);
 }
@@ -466,7 +482,8 @@ document.addEventListener('submit',async event=>{
   }else if(form.id==='chat-form')await sendChat($('chat-input').value);
   else if(form.id==='filters-form'){
     if(!current)return;const p=JSON.parse(JSON.stringify(current.p));p.presupuesto=$('filter-budget').value?Number($('filter-budget').value):null;p.sinLimite=!p.presupuesto;
-    p.diasMin=p.diasMax=$('filter-days').value?Number($('filter-days').value):null;p.maxEsc=Number($('filter-stops').value);p.resumen=resumir(p);
+    p.diasMin=p.diasMax=$('filter-days').value?Number($('filter-days').value):null;p.maxEsc=Number($('filter-stops').value);
+    p.horarioIda=timeFilter('filter-time-out');p.horarioVuelta=timeFilter('filter-time-back');p.horarioAbierto=!p.horarioIda.length&&!p.horarioVuelta.length;p.resumen=resumir(p);
     await executeSearch(p,current.txt,{resetChat:false});
   }else if(form.id==='clarification-form'&&clarification){
     const c=clarification;const answers=c.qs.map((q,i)=>$('answer-'+i).value.trim()).filter(Boolean);
@@ -500,6 +517,8 @@ document.addEventListener('radar:destination',async event=>{
   if(p.presupuesto)parts.push(`hasta US$ ${p.presupuesto}`);
   if(p.diasMin!=null)parts.push(p.diasMin===p.diasMax?`por ${p.diasMin} días`:`entre ${p.diasMin} y ${p.diasMax} días`);
   if(p.maxEsc===0)parts.push('sin escalas');
+  if(p.horarioIda?.length)parts.push('con salida '+nombreFranjas(p.horarioIda));
+  if(p.horarioVuelta?.length)parts.push('con vuelta '+nombreFranjas(p.horarioVuelta));
   const text=parts.join(', ')+'.';$('query').value=text;resizeQuery();
   setView('explorar');$('query').focus({preventScroll:true});
   await executeSearch(p,text);

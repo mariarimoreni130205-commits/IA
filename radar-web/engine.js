@@ -202,12 +202,43 @@ function leerMonto(n,suf){
   return v>=50&&v<=100000?Math.round(v):null;
 }
 
+// Franjas horarias de salida (hora local): [desde, hasta)
+const FRANJAS={madrugada:[0,6],manana:[6,12],tarde:[12,19],noche:[19,24]};
+const FRANJA_NOMBRE={madrugada:'a la madrugada',manana:'a la mañana',tarde:'a la tarde',noche:'a la noche'};
+const franjaDe=h=>horaValida(h)?Object.keys(FRANJAS).find(k=>+h.slice(0,2)>=FRANJAS[k][0]&&+h.slice(0,2)<FRANJAS[k][1]):null;
+const cumpleHorario=(h,franjas)=>!franjas||!franjas.length||franjas.includes(franjaDe(h));
+const nombreFranjas=fs=>fs.map(k=>FRANJA_NOMBRE[k]).join(' o ');
+// "salir a la mañana y volver de noche" → {ida:['manana'],vuelta:['noche']}
+function leerHorarios(t){
+  const res={ida:[],vuelta:[],abierto:/(cualquier|todo) horario|a cualquier hora|no (me )?importan? (la hora|el horario|los horarios)|me da igual (la hora|el horario)/.test(t)};
+  let tramo='ida';
+  t.replace(/ida y vuelta/g,' ').split(/[,.;]| y /).forEach(parte=>{
+    const tramos=[...parte.matchAll(/\b(?:(vuelta|volver|vuelvo|volvemos|volviendo|regres\w*)|(ida|salir|salgo|salimos|saliendo|salida|irme|irnos))\b/g)];
+    if(tramos.length)tramo=tramos[tramos.length-1][1]?'vuelta':'ida';
+    const re=/(?<!partir )\b(?:(?:a|por|en|durante) la|de la|de) (manana|tarde|noche|madrugada)\b((?: o (?:(?:a|por|de|en) )?(?:la )?(?:manana|tarde|noche|madrugada)\b)*)/g;
+    let m;
+    while((m=re.exec(parte))){
+      const antes=parte.slice(0,m.index);
+      if(/no (me )?(importa|molesta|jode)\w*/.test(antes))continue;
+      let fs=[...new Set([m[1],...(m[2].match(/manana|tarde|noche|madrugada/g)||[])])];
+      if(/\b(no|nunca|sin|evitar|evito|nada|menos)\b/.test(antes))fs=Object.keys(FRANJAS).filter(k=>!fs.includes(k));
+      res[tramo]=[...new Set([...res[tramo],...fs])];
+    }
+    if(!/\bno\b/.test(parte)){
+      if(/nocturn/.test(parte)&&/vuelo/.test(parte))res[tramo]=[...new Set([...res[tramo],'noche'])];
+      if(/\b(salir|salgo|volar|vuelo|despegar|volver) (bien |mas )?temprano/.test(parte))res[tramo]=[...new Set([...res[tramo],'manana'])];
+    }
+  });
+  return res;
+}
+
 // Lee un texto y devuelve SOLO lo que dice explícitamente (lo que no menciona queda vacío)
 function leer(texto){
   const t=normalizar(texto);
   const q={regiones:[],ciudades:[],excluir:[],sinAero:[],meses:[],origenes:[],presupuesto:null,sinLimite:false,barato:false,
     precioDir:0,intensidad:.2,diasMin:null,diasMax:null,diasDir:0,maxEsc:null,escalasOk:false,menosEsc:false,maxHoras:null,
     corto:false,largoOk:false,mesDir:0,destinoAbierto:false,destOtro:false,cerca:false,lejos:false,origenAbierto:false,interes:null};
+  const hs=leerHorarios(t);q.horarioIda=hs.ida;q.horarioVuelta=hs.vuelta;q.horarioAbierto=hs.abierto;
   let m;
 
   // Destino (con negaciones: "no quiero Europa", "cualquiera menos Miami")
@@ -317,7 +348,7 @@ function sugerirDestinos(palabra){
 // Datos concretos de un viaje que se pudieron leer del texto
 function tieneDatos(q){
   return !!(q.ciudades.length||q.regiones.length||q.excluir.length||q.meses.length||q.origenes.length||q.presupuesto||
-    q.diasMin!=null||q.maxEsc!=null||q.maxHoras||q.interes||q.destinoAbierto||q.sinAero.length);
+    q.diasMin!=null||q.maxEsc!=null||q.maxHoras||q.interes||q.destinoAbierto||q.sinAero.length||q.horarioIda.length||q.horarioVuelta.length);
 }
 const PALABRAS_VIAJE=/viaj|vuelo|volar|vuelen|pasaje|vacacion|destino|escapad|conocer|turism|turist|aeropuert|ida y vuelta|\birme\b|salir de|recorrer|mochil|luna de miel|playa|nieve|montana|crucero|hotel|alojamiento|valija|equipaje|visa|pasaporte|aerolinea|escala/;
 // Preguntas generales ("¿cuál es la capital de Francia?") que nombran un lugar sin pedir un viaje
@@ -356,6 +387,11 @@ function combinarIA(q,ia,texto=''){
   if(meses.length)n.meses=[...new Set(meses)];
   const origenes=Array.isArray(ia.origenes)?ia.origenes.filter(o=>ORIGENES[o]):[];
   if(origenes.length)n.origenes=[...new Set(origenes)];
+  for(const k of ['horarioIda','horarioVuelta']){
+    const fs=Array.isArray(ia[k])?ia[k].filter(x=>Object.hasOwn(FRANJAS,x)):[];
+    if(fs.length)n[k]=[...new Set(fs)];
+  }
+  if(ia.horarioAbierto===true){n.horarioIda=[];n.horarioVuelta=[];n.horarioAbierto=true}
   if(ia.origenAbierto===true){n.origenes=[];n.origenAbierto=true}
   if(Number.isFinite(ia.presupuesto)&&ia.presupuesto>=50&&ia.presupuesto<=100000)n.presupuesto=Math.round(ia.presupuesto);
   if(Number.isFinite(ia.diasMin)&&Number.isFinite(ia.diasMax)&&ia.diasMin>=1&&ia.diasMax>=ia.diasMin){n.diasMin=ia.diasMin;n.diasMax=ia.diasMax}
@@ -388,6 +424,7 @@ async function leerConIA(texto){
 function perfilDesde(q){
   const p={regiones:[...q.regiones],ciudades:[...q.ciudades],excluir:[...q.excluir],sinAero:[...q.sinAero],meses:q.meses,origenes:q.origenes,
     presupuesto:q.presupuesto,diasMin:q.diasMin,diasMax:q.diasMax,maxEsc:q.maxEsc??1,maxHoras:q.maxHoras,pesos:{...PESOS0},
+    horarioIda:[...(q.horarioIda||[])],horarioVuelta:[...(q.horarioVuelta||[])],horarioAbierto:!!q.horarioAbierto,
     sinLimite:q.sinLimite,origenAbierto:q.origenAbierto,interes:null,destinoLibre:!q.ciudades.length,resumen:'',ia:!!q.ia,fueraDeTema:!!q.fueraDeTema,comentario:q.comentario||null,destinoNoReconocido:q.destinoNoReconocido||null};
   if(q.interes)aplicarInteres(p,q.interes);
   if(q.cerca&&!q.regiones.length&&!q.ciudades.length){p.regiones=['brasil'];p.ciudades=[];p.destinoLibre=true}
@@ -423,6 +460,8 @@ function resumir(p){
   if(p.diasMin!=null)partes.push(`por ${p.diasMin} a ${p.diasMax} días`);
   if(p.maxEsc==0)partes.push('sin escalas');else if(p.maxEsc==2&&p.pesos.escalas<=10)partes.push('aceptando escalas');
   if(p.maxHoras)partes.push(`con vuelos de hasta ${p.maxHoras} h`);
+  if(p.horarioIda?.length)partes.push('con salida '+nombreFranjas(p.horarioIda));
+  if(p.horarioVuelta?.length)partes.push('con vuelta '+nombreFranjas(p.horarioVuelta));
   if(p.sinAero&&p.sinAero.length)partes.push('evitando '+juntar(p.sinAero));
   return partes.join(', ')+'.';
 }
@@ -449,6 +488,8 @@ function evaluar(f,p){
   else{F.escalas=0;razones.push([false,`${f.esc} escala${f.esc>1?'s':''}: más de las que querés`])}
   if(!p.origenes.length||p.origenes.includes(f.origen)){F.origen=1;if(p.origenes.length)razones.push([true,`Sale de ${ORIGENES[f.origen]}, como pediste`])}
   else{F.origen=0;razones.push([false,`Sale de ${ORIGENES[f.origen]}, no estaba en tus opciones`])}
+  if(p.horarioIda?.length)razones.push([true,`Sale ${FRANJA_NOMBRE[franjaDe(f.hora)]||''} (${f.hora} h), como pediste`]);
+  if(p.horarioVuelta?.length)razones.push([true,`Vuelve ${FRANJA_NOMBRE[franjaDe(f.vuelta?.hora)]||''} (${f.vuelta?.hora} h), como pediste`]);
   if(p.diasMin!=null){
     const dif=f.dias<p.diasMin?p.diasMin-f.dias:f.dias>p.diasMax?f.dias-p.diasMax:0;
     F.viaje=Math.max(0,1-dif*.27);
@@ -476,6 +517,7 @@ function buscarVuelos(p,vuelos){
     if(p.regiones.length||p.ciudades.length){if(!(p.regiones.includes(f.dest.r)||p.ciudades.includes(f.dest.c)))return false}
     if(p.origenes.length&&!p.origenes.includes(f.origen))return false;
     if(f.esc>p.maxEsc)return false;
+    if(!cumpleHorario(f.hora,p.horarioIda)||!cumpleHorario(f.vuelta?.hora,p.horarioVuelta))return false;
     if(p.presupuesto&&f.precio>p.presupuesto*1.25)return false;
     return true;
   });
@@ -649,6 +691,12 @@ function ajustar(p,m,ctx){
   // Salida
   if(q.origenes.length){n.origenes=q.origenes;n.pesos.origen=Math.max(n.pesos.origen,15);c.push('salida desde '+juntar(q.origenes.map(o=>ORIGENES[o])))}
   else if(q.origenAbierto){n.origenes=[];c.push('salida desde cualquiera de las dos ciudades')}
+  // Horario
+  if(q.horarioAbierto){n.horarioIda=[];n.horarioVuelta=[];c.push('salida en cualquier horario')}
+  else{
+    if(q.horarioIda.length){n.horarioIda=q.horarioIda;c.push('salida '+nombreFranjas(q.horarioIda))}
+    if(q.horarioVuelta.length){n.horarioVuelta=q.horarioVuelta;c.push('vuelta '+nombreFranjas(q.horarioVuelta))}
+  }
   // Destino
   if(q.excluir.length){
     n.excluir=[...new Set([...n.excluir,...q.excluir])];

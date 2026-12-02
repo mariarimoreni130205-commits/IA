@@ -23,13 +23,13 @@ test('interpretation output is validated against the catalog before it reaches t
   withKey(t);
   const calls=[];
   t.mock.method(globalThis,'fetch',async(url,init)=>{calls.push({url,init});return reply('```json\n'+JSON.stringify({
-    ciudades:['Madrid','Atlántida'],regiones:['europa','marte'],meses:[2,14,'x'],origenes:['ROS','XXX'],presupuesto:1500,
+    ciudades:['Madrid','Atlántida'],regiones:['europa','marte'],meses:[2,14,'x'],origenes:['ROS','XXX'],horarioIda:['noche','siesta'],presupuesto:1500,
     diasMin:16,diasMax:12,maxEsc:0,sinAero:['LATAM','Aerolínea Falsa'],sugeridas:[],interes:null})+'\n```')();});
   const res=response();await handler({method:'POST',body:{modo:'interpretar',texto:'Madrid en marzo desde Rosario, 1500 dólares, sin escalas, sin LATAM'}},res);
   assert.equal(res.statusCode,200);
   const p=res.body.perfil;
   assert.deepEqual(p.ciudades,['Madrid']);assert.deepEqual(p.regiones,['europa']);assert.deepEqual(p.meses,[2]);
-  assert.deepEqual(p.origenes,['ROS']);assert.equal(p.presupuesto,1500);assert.equal(p.diasMin,12);assert.equal(p.diasMax,16);
+  assert.deepEqual(p.origenes,['ROS']);assert.deepEqual(p.horarioIda,['noche']);assert.equal(p.horarioAbierto,false);assert.equal(p.presupuesto,1500);assert.equal(p.diasMin,12);assert.equal(p.diasMax,16);
   assert.equal(p.maxEsc,0);assert.deepEqual(p.sinAero,['LATAM']);
   // The key travels only in the server request header, never in the body.
   assert.equal(calls[0].init.headers.Authorization,'Bearer test-only');assert.ok(!calls[0].init.body.includes('test-only'));
